@@ -48,7 +48,13 @@ final class PDOSQLiteAdapter extends PDOBaseAdapter
     public function isSchemaInstalled(): bool
     {
         $results = $this->query(" SELECT COUNT(name) AS table_count FROM sqlite_master WHERE type='table' AND name='VERSION'; ");
-        return (count($results) === 1 && isset($results[0]->table_count) && $results[0]->table_count == 1);
+        if (!(count($results) === 1 && isset($results[0]->table_count) && $results[0]->table_count == 1)) {
+            return (false);
+        }
+
+        $versionResults = $this->query(' SELECT COUNT(*) AS version_count FROM "VERSION"; ');
+        $versionCount = $versionResults[0]->version_count ?? null;
+        return (count($versionResults) === 1 && is_numeric($versionCount) && (int) $versionCount > 0);
     }
 
     public function backup(string $path): string

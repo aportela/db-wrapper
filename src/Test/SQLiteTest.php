@@ -91,6 +91,22 @@ final class SQLiteTest extends \PHPUnit\Framework\TestCase
         }
     }
 
+    public function testInstallSchemaRecoversFromPartialInstall(): void
+    {
+        $db = new \aportela\DatabaseWrapper\DB(
+            new \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter(":memory:"),
+            new \Psr\Log\NullLogger()
+        );
+        $db->exec(' CREATE TABLE "VERSION" (release_number INTEGER NOT NULL, release_date STRING NOT NULL, PRIMARY KEY("release_number")) ');
+        $this->assertFalse($db->isSchemaInstalled());
+        $this->assertTrue($db->installSchema());
+        $this->assertTrue($db->isSchemaInstalled());
+        $this->assertEquals(0, $db->getCurrentSchemaVersion());
+        // installing an already installed schema must be idempotent
+        $this->assertTrue($db->installSchema());
+        $this->assertEquals(0, $db->getCurrentSchemaVersion());
+    }
+
     public function testUpgradeSchema(): void
     {
         if (self::$db->isSchemaInstalled()) {

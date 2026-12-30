@@ -8,7 +8,7 @@ final class PDOMariaDBSchema extends PDOBaseSchema
 {
     public const array INSTALL_QUERIES = [
         '
-            CREATE TABLE `VERSION` (
+            CREATE TABLE IF NOT EXISTS `VERSION` (
                 `release_number` INTEGER NOT NULL,
                 `release_date` CHAR(19) NOT NULL,
                 PRIMARY KEY(`release_number`)

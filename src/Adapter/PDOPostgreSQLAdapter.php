@@ -37,7 +37,13 @@ final class PDOPostgreSQLAdapter extends PDOBaseAdapter
     #[\Override]
     public function isSchemaInstalled(): bool
     {
-        $results = $this->query(" SELECT COUNT(relname) AS table_count FROM pg_class WHERE relname = 'VERSION'; ");
-        return (count($results) === 1 && isset($results[0]->table_count) && $results[0]->table_count == 1);
+        $results = $this->query(" SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'VERSION'; ");
+        if (!(count($results) === 1 && isset($results[0]->table_count) && $results[0]->table_count == 1)) {
+            return (false);
+        }
+
+        $versionResults = $this->query(' SELECT COUNT(*) AS version_count FROM "VERSION"; ');
+        $versionCount = $versionResults[0]->version_count ?? null;
+        return (count($versionResults) === 1 && is_numeric($versionCount) && (int) $versionCount > 0);
     }
 }

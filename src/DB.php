@@ -182,50 +182,55 @@ final readonly class DB
     public function installSchema(): bool
     {
         $this->logger->info("DatabaseWrapper::installSchema");
-        // allow transactions only for sqlite adapters
+        if ($this->isSchemaInstalled()) {
+            $this->logger->info("DatabaseWrapper::installSchema SKIPPED (already installed)");
+            return (true);
+        }
+
+        // allow transactions only for sqlite/postgresql adapters
         // FROM php documentation:
         // Some databases, including MySQL, automatically issue an implicit COMMIT when a database definition language (DDL) statement such as DROP TABLE or CREATE TABLE is issued within a transaction.
         // The implicit COMMIT will prevent you from rolling back any other changes within the transaction boundary.
-        $success = false;
+        $useTransaction = false;
         if ($this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter || $this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOPostgreSQLAdapter) {
-            $success = $this->beginTransaction();
-        } elseif ($this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOMariaDBAdapter) {
-            $success = true;
-        } else {
-            throw new \aportela\DatabaseWrapper\Exception\DBException("DB::isSchemaInstalled FAILED", \aportela\DatabaseWrapper\Exception\DBExceptionCode::INVALID_ADAPTER->value);
+            $useTransaction = true;
+        } elseif (!$this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOMariaDBAdapter) {
+            throw new \aportela\DatabaseWrapper\Exception\DBException("DB::installSchema FAILED", \aportela\DatabaseWrapper\Exception\DBExceptionCode::INVALID_ADAPTER->value);
         }
 
-        if ($success) {
-            $installed = false;
-            try {
-                foreach ($this->interfaceAdapter->getSchema()->getInstallQueries() as $query) {
-                    $this->exec($query);
-                }
-
-                $installed = true;
-            } catch (\aportela\DatabaseWrapper\Exception\DBException $e) {
-                $this->logger->error("DatabaseWrapper::installSchema", [$e->getMessage()]);
-            } finally {
-                if ($installed) {
-                    if ($this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter || $this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOPostgreSQLAdapter) {
-                        $this->commit();
-                    }
-
-                    $this->logger->info("DatabaseWrapper::installSchema SUCCESS");
-                } else {
-                    if ($this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter || $this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOPostgreSQLAdapter) {
-                        $this->rollback();
-                    }
-
-                    $this->logger->emergency("DatabaseWrapper::installSchema FAILED");
-                }
-            }
-
-            return ($installed);
-        } else {
+        $success = $useTransaction ? $this->beginTransaction() : true;
+        if (!$success) {
             $this->logger->emergency("DatabaseWrapper::installSchema FAILED (ERROR OPENING TRANSACTION)");
             return (false);
         }
+
+        $installed = false;
+        try {
+            foreach ($this->interfaceAdapter->getSchema()->getInstallQueries() as $query) {
+                $this->exec($query);
+            }
+
+            $installed = true;
+        } catch (\aportela\DatabaseWrapper\Exception\DBException $e) {
+            $previousException = $e->getPrevious();
+            $this->logger->error("DatabaseWrapper::installSchema FAILED", ["ERROR" => $previousException instanceof \Throwable ? $previousException->getMessage() : $e->getMessage()]);
+        } finally {
+            if ($installed) {
+                if ($useTransaction) {
+                    $this->commit();
+                }
+
+                $this->logger->info("DatabaseWrapper::installSchema SUCCESS");
+            } else {
+                if ($useTransaction) {
+                    $this->rollback();
+                }
+
+                $this->logger->emergency("DatabaseWrapper::installSchema FAILED");
+            }
+        }
+
+        return ($installed);
     }
 
     public function getCurrentSchemaVersion(): int
@@ -271,7 +276,7 @@ final readonly class DB
             } elseif ($this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOMariaDBAdapter) {
                 $success = true;
             } else {
-                throw new \aportela\DatabaseWrapper\Exception\DBException("DB::isSchemaInstalled FAILED", \aportela\DatabaseWrapper\Exception\DBExceptionCode::INVALID_ADAPTER->value);
+                throw new \aportela\DatabaseWrapper\Exception\DBException("DB::upgradeSchema FAILED", \aportela\DatabaseWrapper\Exception\DBExceptionCode::INVALID_ADAPTER->value);
             }
 
             if ($success && isset($results[0]->release_number)) {

@@ -8,7 +8,7 @@ final class PDOPostgreSQLSchema extends PDOBaseSchema
 {
     public const array INSTALL_QUERIES = [
         '
-            CREATE TABLE "VERSION"  (
+            CREATE TABLE IF NOT EXISTS "VERSION" (
                 release_number INTEGER NOT NULL PRIMARY KEY,
                 release_date TIMESTAMP NOT NULL
             );
