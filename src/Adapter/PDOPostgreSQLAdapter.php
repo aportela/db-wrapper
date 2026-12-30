@@ -11,7 +11,7 @@ final class PDOPostgreSQLAdapter extends PDOBaseAdapter
     public ?string $dbName;
 
     /**
-     * @param array<int, bool|int> $options
+     * @param array<int, mixed> $options
      */
     public function __construct(string $host, int $port, string $dbName, string $username, string $password, array $options = [], string $upgradeSchemaPath = "")
     {
@@ -21,7 +21,7 @@ final class PDOPostgreSQLAdapter extends PDOBaseAdapter
                 sprintf("pgsql:host=%s;port=%d;dbname=%s;user=%s;password=%s", $host, $port, $dbName, $username, $password),
                 null,
                 null,
-                $options
+                self::withExceptionMode($options)
             );
             $this->schema = new \aportela\DatabaseWrapper\Schema\PDOPostgreSQLSchema(
                 $upgradeSchemaPath,

@@ -230,6 +230,42 @@ final class SQLiteTest extends \PHPUnit\Framework\TestCase
         self::$db->backup(sys_get_temp_dir() . uniqid() . DIRECTORY_SEPARATOR . uniqid() . DIRECTORY_SEPARATOR . uniqid() . DIRECTORY_SEPARATOR);
     }
 
+    public function testExceptionModeForcedOnQuery(): void
+    {
+        $db = new \aportela\DatabaseWrapper\DB(
+            new \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter(
+                ":memory:",
+                [
+                    \PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT,
+                    \PDO::ATTR_EMULATE_PREPARES => true,
+                    \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
+                ]
+            ),
+            new \Psr\Log\NullLogger()
+        );
+        $this->expectException(\aportela\DatabaseWrapper\Exception\DBException::class);
+        $this->expectExceptionCode(\aportela\DatabaseWrapper\Exception\DBExceptionCode::QUERY->value);
+        $db->query(" SELECT * FROM non_existent_table ");
+    }
+
+    public function testExceptionModeForcedOnExecute(): void
+    {
+        $db = new \aportela\DatabaseWrapper\DB(
+            new \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter(
+                ":memory:",
+                [
+                    \PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT,
+                    \PDO::ATTR_EMULATE_PREPARES => true,
+                    \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
+                ]
+            ),
+            new \Psr\Log\NullLogger()
+        );
+        $this->expectException(\aportela\DatabaseWrapper\Exception\DBException::class);
+        $this->expectExceptionCode(\aportela\DatabaseWrapper\Exception\DBExceptionCode::EXECUTE->value);
+        $db->execute(" INSERT INTO non_existent_table (id) VALUES (:id) ", [new \aportela\DatabaseWrapper\Param\IntegerParam(":id", 1)]);
+    }
+
     public function testGetAdapterType(): void
     {
         $this->assertEquals(self::$db->getAdapterType(), \aportela\DatabaseWrapper\Adapter\AdapterType::PDO_SQLite);

@@ -13,7 +13,7 @@ final class PDOSQLiteAdapter extends PDOBaseAdapter
     public string $databasePath;
 
     /**
-     * @param array<int, bool|int> $options
+     * @param array<int, mixed> $options
      */
     public function __construct(string $databasePath, array $options = [], int $flags = 0, string $upgradeSchemaPath = "")
     {
@@ -23,7 +23,7 @@ final class PDOSQLiteAdapter extends PDOBaseAdapter
                 sprintf("sqlite:%s", $databasePath),
                 null,
                 null,
-                $options,
+                self::withExceptionMode($options),
             );
             if (($flags & self::FLAGS_PRAGMA_JOURNAL_WAL) !== 0) {
                 $this->dbh->exec("PRAGMA journal_mode = WAL;");

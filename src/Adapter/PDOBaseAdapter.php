@@ -10,6 +10,17 @@ abstract class PDOBaseAdapter implements InterfaceAdapter
 
     protected \aportela\DatabaseWrapper\Schema\InterfaceSchema $schema;
 
+    /**
+     *
+     * @param array<int, mixed> $options
+     * @return array<int, mixed>
+     */
+    protected static function withExceptionMode(array $options): array
+    {
+        $options[\PDO::ATTR_ERRMODE] = \PDO::ERRMODE_EXCEPTION;
+        return ($options);
+    }
+
     public function getSchema(): \aportela\DatabaseWrapper\Schema\InterfaceSchema
     {
         return ($this->schema);
@@ -101,6 +112,10 @@ abstract class PDOBaseAdapter implements InterfaceAdapter
         if ($this->dbh instanceof \PDO) {
             try {
                 $stmt = $this->dbh->prepare($query);
+                if (!$stmt instanceof \PDOStatement) {
+                    throw new \aportela\DatabaseWrapper\Exception\DBException("PDOBaseAdapter::execute FAILED (statement preparation failed)", \aportela\DatabaseWrapper\Exception\DBExceptionCode::EXECUTE->value);
+                }
+
                 $totalParams = count($params);
                 if ($totalParams > 0) {
                     for ($i = 0; $i < $totalParams; ++$i) {
@@ -142,6 +157,10 @@ abstract class PDOBaseAdapter implements InterfaceAdapter
         if ($this->dbh instanceof \PDO) {
             try {
                 $stmt = $this->dbh->prepare($query);
+                if (!$stmt instanceof \PDOStatement) {
+                    throw new \aportela\DatabaseWrapper\Exception\DBException("PDOBaseAdapter::query FAILED (statement preparation failed)", \aportela\DatabaseWrapper\Exception\DBExceptionCode::QUERY->value);
+                }
+
                 $totalParams = count($params);
                 if ($totalParams > 0) {
                     for ($i = 0; $i < $totalParams; ++$i) {
