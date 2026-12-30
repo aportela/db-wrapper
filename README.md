@@ -1,26 +1,26 @@
 # db-wrapper
 
-Custom php PDO database wrapper
+Custom PHP PDO database wrapper
 
 ## Requirements
 
-- mininum php version 8.4
+- Minimum PHP version: 8.4
 
 ## Limitations
 
-At this time only SQLite, MariaDB/MySQL, PostgreSQL adapters are supported.
+Only SQLite, MariaDB/MySQL and PostgreSQL adapters are supported at this time.
 
-# install
+# Install
 
-```Shell
+```shell
 composer require "aportela/db-wrapper"
 ```
 
-# install / initializate (SQLite) database example
+# Install / initialize (SQLite) database example
 
 ```php
 <?php
-    require ("vendor/autoload.php");
+    require __DIR__ . DIRECTORY_SEPARATOR . "vendor" . DIRECTORY_SEPARATOR . "autoload.php";
 
     $settings = array
     (
@@ -28,17 +28,17 @@ composer require "aportela/db-wrapper"
         (
             // SQLite settings (filename & path)
             "filename" => "test.db",
-            "path" => __DIR__ . DIRECTORY_SEPARATOR . "data" . DIRECTORY_SEPARATOR
+            "path" => __DIR__ . DIRECTORY_SEPARATOR . "data" . DIRECTORY_SEPARATOR,
             // custom extra settings for other adapters (MariaDB/PostgreSQL)
             /*
             "host" => "127.0.0.1",
-            "port" = > 3306,
+            "port" => 3306,
             "username" => "foo",
             "password" => "bar",
-            "db"=> "mydb"
+            "db" => "mydb"
             */
         ),
-        /* uncoment next setting & comment NullLogger constructor if you want file logs with (my) custom rotating handler*/
+        /* uncomment the next setting and comment out the NullLogger line if you want file logs with the custom rotating handler (requires monolog/monolog) */
         /*
         "logger" => array
         (
@@ -57,14 +57,14 @@ composer require "aportela/db-wrapper"
     }
 
     /*
-    // uncoment this & comment NullLogger constructor if you want file logs with (my) custom rotating handler
+    // uncomment this and comment out the NullLogger line if you want file logs with the custom rotating handler (requires monolog/monolog)
     // create log directory if not found
     if (! file_exists($settings["logger"]["path"]))
     {
         mkdir($settings["logger"]["path"]);
     }
 
-    // logger (monolog) definition
+    // logger (Monolog) definition
     $logger = new \Monolog\Logger($settings["logger"]["name"]);
     $logger->pushProcessor(new \Monolog\Processor\UidProcessor());
     $handler = new \Monolog\Handler\RotatingFileHandler($settings["logger"]["path"] . $settings["logger"]["filename"], 0, $settings["logger"]["level"]);
@@ -72,8 +72,8 @@ composer require "aportela/db-wrapper"
     $logger->pushHandler($handler);
     */
 
-    // null logger (monolog) definition
-    $logger = new \Psr\Log\NullLogger("");
+    // null logger (PSR-3) definition
+    $logger = new \Psr\Log\NullLogger();
 
     // we are using PDO sqlite adapter
     $adapter = new \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter(
@@ -86,7 +86,7 @@ composer require "aportela/db-wrapper"
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
             // emulate prepared statements
             \PDO::ATTR_EMULATE_PREPARES => true,
-            // set default fetch mode to array
+            // set default fetch mode to associative arrays
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
         ],
         // optional flags, bitmask to set "PRAGMA journal_mode = WAL" && "PRAGMA foreign_keys = ON"
@@ -108,7 +108,7 @@ composer require "aportela/db-wrapper"
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
             // emulate prepared statements
             \PDO::ATTR_EMULATE_PREPARES => true,
-            // set default fetch mode to array
+            // set default fetch mode to associative arrays
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
         ]
     );
@@ -127,20 +127,19 @@ composer require "aportela/db-wrapper"
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
             // emulate prepared statements
             \PDO::ATTR_EMULATE_PREPARES => true,
-            // set default fetch mode to array
+            // set default fetch mode to associative arrays
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
         ]
     );
     */
     // main object
-    $db = new \aportela\DatabaseWrapper\DB
-    (
+    $db = new \aportela\DatabaseWrapper\DB(
         $adapter,
         $logger
     );
 
     $success = true;
-    // check if the database is already installed (install scheme with version table already exists)
+    // check if the database is already installed (install schema with version table already exists)
     if (! $db->isSchemaInstalled())
     {
         if ($db->installSchema())
@@ -148,7 +147,7 @@ composer require "aportela/db-wrapper"
             echo "Database install success" . PHP_EOL;
         } else
         {
-            echo sprintf("Database install error, check logs (at %s)%s", $settings["logger"]["path"], PHP_EOL);
+            echo "Database install error, check logs" . PHP_EOL;
             $success = false;
         }
     } else
@@ -158,7 +157,7 @@ composer require "aportela/db-wrapper"
 
     if ($success)
     {
-        $results = $db->query(" SELECT release_number, release_date FROM VERSION; ");
+        $results = $db->query(" SELECT release_number, release_date FROM VERSION ORDER BY release_number DESC LIMIT 1; ");
         if (is_array($results) && count($results) == 1)
         {
             echo sprintf("Current version: %s (installed on: %s)%s", $results[0]->release_number, $results[0]->release_date, PHP_EOL);
@@ -171,28 +170,28 @@ composer require "aportela/db-wrapper"
 ?>
 ```
 
-# upgrade (SQLite) schema & exec some queries
+# Upgrade (SQLite) schema & execute some queries
 
 ```php
 <?php
-require("vendor/autoload.php");
+    require __DIR__ . DIRECTORY_SEPARATOR . "vendor" . DIRECTORY_SEPARATOR . "autoload.php";
 
     $settings = array(
         "database" => array(
             // SQLite settings (filename & path)
             "filename" => "test.db",
             "path" => __DIR__ . DIRECTORY_SEPARATOR . "data" . DIRECTORY_SEPARATOR,
-            "upgradeSchemaPath" => __DIR__ . DIRECTORY_SEPARATOR . "upgrade.sql"
+            "upgradeSchemaPath" => __DIR__ . DIRECTORY_SEPARATOR . "upgrade.php",
             // custom extra settings for other adapters (MariaDB/PostgreSQL)
             /*
                 "host" => "127.0.0.1",
-                "port" = > 3306,
+                "port" => 3306,
                 "username" => "foo",
                 "password" => "bar",
-                "db"=> "mydb"
+                "db" => "mydb"
                 */
         ),
-        /* uncoment next setting & comment NullLogger constructor if you want file logs with (my) custom rotating handler*/
+        /* uncomment the next setting and comment out the NullLogger line if you want file logs with the custom rotating handler (requires monolog/monolog) */
         /*
             "logger" => array
             (
@@ -214,14 +213,14 @@ require("vendor/autoload.php");
     }
 
     /*
-        // uncoment this & comment NullLogger constructor if you want file logs with (my) custom rotating handler
+        // uncomment this and comment out the NullLogger line if you want file logs with the custom rotating handler (requires monolog/monolog)
         // create log directory if not found
         if (! file_exists($settings["logger"]["path"]))
         {
             mkdir($settings["logger"]["path"]);
         }
 
-        // logger (monolog) definition
+        // logger (Monolog) definition
         $logger = new \Monolog\Logger($settings["logger"]["name"]);
         $logger->pushProcessor(new \Monolog\Processor\UidProcessor());
         $handler = new \Monolog\Handler\RotatingFileHandler($settings["logger"]["path"] . $settings["logger"]["filename"], 0, $settings["logger"]["level"]);
@@ -229,10 +228,10 @@ require("vendor/autoload.php");
         $logger->pushHandler($handler);
         */
 
-    // null logger (monolog) definition
-    $logger = new \Psr\Log\NullLogger("");
+    // null logger (PSR-3) definition
+    $logger = new \Psr\Log\NullLogger();
 
-    // we are using PDO sqlite adapter, also set the upgrade scheme (point to a local file)
+    // we are using the PDO SQLite adapter; also set the upgrade schema file (point to a local file)
     $adapter = new \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter(
         $settings["database"]["path"] . $settings["database"]["filename"],
         // PDO options
@@ -243,12 +242,12 @@ require("vendor/autoload.php");
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
             // emulate prepared statements
             \PDO::ATTR_EMULATE_PREPARES => true,
-            // set default fetch mode to array
+            // set default fetch mode to associative arrays
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
         ],
         // optional flags, bitmask to set "PRAGMA journal_mode = WAL" && "PRAGMA foreign_keys = ON"
         \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter::FLAGS_PRAGMA_JOURNAL_WAL | \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter::FLAGS_PRAGMA_FOREIGN_KEYS_ON,
-        // READ upgrade SQL schema file definition on next block of this README.md
+        // see upgrade schema file definition in the next block of this README.md
         $settings["database"]["upgradeSchemaPath"]
     );
 
@@ -268,7 +267,7 @@ require("vendor/autoload.php");
                 \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
                 // emulate prepared statements
                 \PDO::ATTR_EMULATE_PREPARES => true,
-                // set default fetch mode to array
+                // set default fetch mode to associative arrays
                 \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
             ],
             $settings["database"]["upgradeSchemaPath"]
@@ -288,7 +287,7 @@ require("vendor/autoload.php");
                 \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
                 // emulate prepared statements
                 \PDO::ATTR_EMULATE_PREPARES => true,
-                // set default fetch mode to array
+                // set default fetch mode to associative arrays
                 \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
             ],
             $settings["database"]["upgradeSchemaPath"]
@@ -301,12 +300,12 @@ require("vendor/autoload.php");
         $logger
     );
 
-    // try to upgrade SQL schema to last version (making a backup before any modification, change parameter to false to skip creating the backup, NOT RECOMMENDED)
+    // try to upgrade the SQL schema to the latest version (SQLite creates a backup before modifying if there are pending upgrades; pass false to skip the backup, NOT RECOMMENDED)
     $currentVersion = $db->upgradeSchema(true);
     if ($currentVersion !== -1) {
         echo sprintf("Database upgrade success, current version: %s%s", $currentVersion, PHP_EOL);
-        $db->query(" CREATE TABLE IF NOT EXISTS MYTABLE (id INTEGER PRIMARY KEY, name VARCHAR(32)); ");
-        $db->query(
+        $db->exec(" CREATE TABLE IF NOT EXISTS MYTABLE (id INTEGER PRIMARY KEY, name VARCHAR(32)); ");
+        $db->execute(
             " INSERT INTO MYTABLE (id, name) VALUES (:id, :name) ON CONFLICT DO UPDATE SET name = :name; ",
             [
                 new \aportela\DatabaseWrapper\Param\IntegerParam(":id", 1),
@@ -318,7 +317,7 @@ require("vendor/autoload.php");
         if (is_array($results) && count($results) == 1) {
             echo sprintf("Last row was id: %s - name: %s%s", $results[0]->id, $results[0]->name, PHP_EOL);
         } else {
-            echo sprintf("SQL error, check logs (at %s)%s", $settings["logger"]["path"], PHP_EOL);
+            echo "SQL error, check logs" . PHP_EOL;
         }
 
         // after query custom function example for "parsing" rows
@@ -334,7 +333,7 @@ require("vendor/autoload.php");
                 $rows
             );
         };
-        // use custom params && (optional) after query function
+        // use custom params and (optional) after query callback
         $results = $db->query(
             " SELECT id, name FROM MYTABLE WHERE id > :id ORDER BY id DESC LIMIT 1 ",
             [
@@ -343,22 +342,24 @@ require("vendor/autoload.php");
             $afterQueryFunction
         );
         if (is_array($results) && count($results) == 1) {
-            echo sprintf("Last row was id: %s - name: %s - customField: $%s%s", $results[0]->id, $results[0]->name, $results[0]->customField, PHP_EOL);
+            echo sprintf("Last row was id: %s - name: %s - customField: %s%s", $results[0]->id, $results[0]->name, $results[0]->customField, PHP_EOL);
         } else {
-            echo sprintf("SQL error, check logs (at %s)%s", $settings["logger"]["path"], PHP_EOL);
+            echo "SQL error, check logs" . PHP_EOL;
         }
     } else {
-        echo sprintf("Database upgrade error, check logs (at %s)%s", $settings["logger"]["path"], PHP_EOL);
+        echo "Database upgrade error, check logs" . PHP_EOL;
     }
 ```
 
-# upgrade SQL schema file definition example
+# Upgrade schema file definition example
 
-defined on $settings block of previous example
+The path setting in the `$settings` block of the previous example is:
 
 ```php
-"upgradeSchemaPath" => __DIR__ . DIRECTORY_SEPARATOR . "upgrade.sql"
+$settings["database"]["upgradeSchemaPath"] = __DIR__ . DIRECTORY_SEPARATOR . "upgrade.php";
 ```
+
+Note that the file must be a PHP file returning an `array<int, array<string>>` of SQL queries per version:
 
 ```php
 <?php
