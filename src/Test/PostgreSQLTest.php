@@ -64,7 +64,7 @@ final class PostgreSQLTest extends \PHPUnit\Framework\TestCase
                         2 => array
                         (
                             \' CREATE TABLE IF NOT EXISTS "TABLEV2" (id INTEGER PRIMARY KEY); \',
-                            \" INSERT INTO TABLEV2 VALUES (-1); \"
+                            \' INSERT INTO "TABLEV2" VALUES (-1); \'
                         )
                     )
                 );
@@ -143,22 +143,17 @@ final class PostgreSQLTest extends \PHPUnit\Framework\TestCase
 
     public function testExecWithAffectedRows(): void
     {
-        $this->assertEquals(1, self::$db->exec(" UPDATE TABLEV2 SET id = 0 WHERE id = -1 "));
+        $this->assertEquals(1, self::$db->exec(' UPDATE "TABLEV2" SET id = 0 WHERE id = -1 '));
     }
 
     public function testExecWithoutAffectedRows(): void
     {
-        $this->assertEquals(0, self::$db->exec(" UPDATE TABLEV2 SET id = -2 WHERE id = -1 "));
+        $this->assertEquals(0, self::$db->exec(' UPDATE "TABLEV2" SET id = -2 WHERE id = -1 '));
     }
 
     public function testExecute(): void
     {
-        try {
-            $this->assertTrue(self::$db->execute(' INSERT INTO "TABLEV2" (id) VALUES(:id)', [new \aportela\DatabaseWrapper\Param\IntegerParam(":id", 1)]));
-        } catch (\Throwable $throwable) {
-            print_r($throwable);
-            exit;
-        }
+        $this->assertTrue(self::$db->execute(' INSERT INTO "TABLEV2" (id) VALUES(:id)', [new \aportela\DatabaseWrapper\Param\IntegerParam(":id", 1)]));
     }
 
     public function testExistentRow(): void
@@ -179,7 +174,7 @@ final class PostgreSQLTest extends \PHPUnit\Framework\TestCase
 
     public function testGetMultipleRowsWithAfterQueryFunction(): void
     {
-        $this->assertEquals(1, self::$db->execute(" INSERT INTO TABLEV1 (id) VALUES(:id)", [new \aportela\DatabaseWrapper\Param\IntegerParam(":id", 3)]));
+        $this->assertEquals(1, self::$db->execute(' INSERT INTO "TABLEV1" (id) VALUES(:id)', [new \aportela\DatabaseWrapper\Param\IntegerParam(":id", 3)]));
         $afterQueryFunction = function (array $rows): void {
             array_map(
                 function ($item) {
@@ -193,7 +188,7 @@ final class PostgreSQLTest extends \PHPUnit\Framework\TestCase
                 $rows
             );
         };
-        $rows = self::$db->query(" SELECT id, id as negativeId FROM TABLEV1 ", [], $afterQueryFunction);
+        $rows = self::$db->query(' SELECT id, id as negativeId FROM "TABLEV1" ', [], $afterQueryFunction);
         $this->assertCount(3, $rows);
         $this->assertEquals(1, $rows[0]->id ?? null);
         $this->assertEquals(2, $rows[1]->id ?? null);
