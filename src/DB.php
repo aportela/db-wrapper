@@ -148,6 +148,7 @@ final readonly class DB
 
     /**
      * @param array<\aportela\DatabaseWrapper\Param\InterfaceParam> $params
+     * @param (callable(array<Object>): mixed)|null $afterQueryFunction optional callback receiving rows; if it returns an array, that array replaces the result, otherwise in-place object mutations are kept
      * @return array<Object>
      */
     public function query(string $query, array $params = [], ?callable $afterQueryFunction = null): array
@@ -156,13 +157,26 @@ final readonly class DB
         $rows = [];
         try {
             $rows = $this->interfaceAdapter->query($query, $params);
-            if ($afterQueryFunction != null) {
-                call_user_func($afterQueryFunction, $rows);
-            }
         } catch (\aportela\DatabaseWrapper\Exception\DBException $dBException) {
             $previousException = $dBException->getPrevious();
             $this->logger->error("DatabaseWrapper::query FAILED", ["ERROR" => $previousException instanceof \Throwable ? $previousException->getMessage() : $dBException->getMessage()]);
             throw $dBException;
+        }
+
+        if ($afterQueryFunction !== null) {
+            $processedRows = $afterQueryFunction($rows);
+            if (is_array($processedRows)) {
+                $validatedRows = [];
+                foreach ($processedRows as $processedRow) {
+                    if (!is_object($processedRow)) {
+                        throw new \UnexpectedValueException("afterQueryFunction must return an array of objects");
+                    }
+
+                    $validatedRows[] = $processedRow;
+                }
+
+                $rows = $validatedRows;
+            }
         }
 
         return ($rows);

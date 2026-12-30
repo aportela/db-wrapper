@@ -322,8 +322,10 @@ require("vendor/autoload.php");
         }
 
         // after query custom function example for "parsing" rows
-        $afterQueryFunction = function ($rows): void {
-            array_map(
+        // returning an array replaces the result (allows filtering/transforming rows);
+        // if nothing is returned, in-place object mutations are kept
+        $afterQueryFunction = function (array $rows): array {
+            return array_map(
                 function ($item) {
                     // duplicate name property into new customField
                     $item->customField = $item->name;

@@ -229,6 +229,61 @@ final class SQLiteTest extends \PHPUnit\Framework\TestCase
         $this->assertEquals(-3, $rows[2]->negativeId ?? null);
     }
 
+    public function testAfterQueryFunctionCanReplaceAndFilterRows(): void
+    {
+        $db = new \aportela\DatabaseWrapper\DB(
+            new \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter(":memory:"),
+            new \Psr\Log\NullLogger()
+        );
+        $db->exec(" CREATE TABLE T1 (id INTEGER PRIMARY KEY); ");
+        $db->exec(" INSERT INTO T1 (id) VALUES (1), (2), (3); ");
+        $filterCallback = static function (array $rows): array {
+            $filtered = [];
+            foreach ($rows as $row) {
+                if (is_object($row) && isset($row->id) && is_numeric($row->id) && intval($row->id) >= 2) {
+                    $stdRow = new \stdClass();
+                    $stdRow->id = $row->id;
+                    $stdRow->customField = intval($row->id) * 10;
+                    $filtered[] = $stdRow;
+                }
+            }
+
+            return ($filtered);
+        };
+        $rows = $db->query(" SELECT id FROM T1 ORDER BY id ASC ", [], $filterCallback);
+        $this->assertCount(2, $rows);
+        $this->assertEquals(2, $rows[0]->id ?? null);
+        $this->assertEquals(20, $rows[0]->customField ?? null);
+        $this->assertEquals(3, $rows[1]->id ?? null);
+        $this->assertEquals(30, $rows[1]->customField ?? null);
+
+        // void callbacks keep in-place object mutations (backward compatible)
+        $voidCallback = static function (array $rows): void {
+            foreach ($rows as $row) {
+                if (is_object($row) && isset($row->id) && is_numeric($row->id)) {
+                    $row->id = intval($row->id) * -1;
+                }
+            }
+        };
+        $rows = $db->query(" SELECT id FROM T1 ORDER BY id ASC ", [], $voidCallback);
+        $this->assertCount(3, $rows);
+        $this->assertEquals(-1, $rows[0]->id ?? null);
+    }
+
+    public function testAfterQueryFunctionExceptionsAreNotWrapped(): void
+    {
+        $db = new \aportela\DatabaseWrapper\DB(
+            new \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter(":memory:"),
+            new \Psr\Log\NullLogger()
+        );
+        $callback = static function (array $rows): array {
+            throw new \RuntimeException("callback failure");
+        };
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage("callback failure");
+        $db->query(" SELECT 1 AS id ", [], $callback);
+    }
+
     public function testInTransactionWithTransaction(): void
     {
         if (self::$db->beginTransaction()) {
