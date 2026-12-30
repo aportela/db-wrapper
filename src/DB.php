@@ -261,78 +261,103 @@ final readonly class DB
     {
         $this->logger->info("DatabaseWrapper::upgradeSchema");
         $results = $this->query($this->interfaceAdapter->getSchema()->getLastVersionQuery());
-        if (count($results) === 1) {
-            if ($backup && $this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter) {
-                $this->interfaceAdapter->backup("");
-            }
-
-            // allow transactions only for sqlite adapters
-            // FROM php documentation:
-            // Some databases, including MySQL, automatically issue an implicit COMMIT when a database definition language (DDL) statement such as DROP TABLE or CREATE TABLE is issued within a transaction.
-            // The implicit COMMIT will prevent you from rolling back any other changes within the transaction boundary.
-            $success = false;
-            if ($this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter || $this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOPostgreSQLAdapter) {
-                $success = $this->beginTransaction();
-            } elseif ($this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOMariaDBAdapter) {
-                $success = true;
-            } else {
-                throw new \aportela\DatabaseWrapper\Exception\DBException("DB::upgradeSchema FAILED", \aportela\DatabaseWrapper\Exception\DBExceptionCode::INVALID_ADAPTER->value);
-            }
-
-            if ($success && isset($results[0]->release_number)) {
-                $success = false;
-                $currentVersion = $results[0]->release_number;
-                try {
-                    foreach ($this->interfaceAdapter->getSchema()->getUpgradeQueries() as $version => $queries) {
-                        if ($version > $currentVersion) {
-                            foreach ($queries as $query) {
-                                $this->exec($query);
-                            }
-
-                            $this->execute(
-                                $this->interfaceAdapter->getSchema()->getSetVersionQuery(),
-                                [
-                                    new \aportela\DatabaseWrapper\Param\IntegerParam(":release_number", $version),
-                                ]
-                            );
-                            $currentVersion = $version;
-                            $this->logger->info("DatabaseWrapper::upgradeSchema version upgraded to " . $currentVersion);
-                        }
-                    }
-
-                    $success = true;
-                } catch (\aportela\DatabaseWrapper\Exception\DBException $e) {
-                    throw $e;
-                } finally {
-                    if ($success) {
-                        if ($this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter || $this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOPostgreSQLAdapter) {
-                            $this->commit();
-                        }
-
-                        $this->logger->info("DatabaseWrapper::upgradeSchema SUCCESS");
-                    } else {
-                        if ($this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter || $this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOPostgreSQLAdapter) {
-                            $this->rollback();
-                        }
-
-                        $this->logger->emergency("DatabaseWrapper::upgradeSchema FAILED");
-                    }
-                }
-
-                if (is_numeric($currentVersion)) {
-                    return (intval($currentVersion));
-                } else {
-                    $this->logger->emergency("DatabaseWrapper::upgradeSchema FAILED (INVALID CURRENT VERSION)");
-                    return (-1);
-                }
-            } else {
-                $this->logger->emergency("DatabaseWrapper::upgradeSchema FAILED (ERROR OPENING TRANSACTION)");
-                return (-1);
-            }
-        } else {
+        if (count($results) !== 1) {
             $this->logger->emergency("DatabaseWrapper::upgradeSchema FAILED (NO PREVIOUS VERSION FOUND)");
             return (-1);
         }
+
+        $releaseNumber = $results[0]->release_number ?? null;
+        if (!is_numeric($releaseNumber)) {
+            $this->logger->emergency("DatabaseWrapper::upgradeSchema FAILED (INVALID CURRENT VERSION)");
+            return (-1);
+        }
+
+        $currentVersion = (int) $releaseNumber;
+        $upgradeQueries = $this->interfaceAdapter->getSchema()->getUpgradeQueries();
+        // apply upgrades in ascending version order even if the schema file is not sorted
+        ksort($upgradeQueries, SORT_NUMERIC);
+        $pendingVersions = [];
+        foreach ($upgradeQueries as $version => $queries) {
+            if ($version > $currentVersion) {
+                $pendingVersions[$version] = $queries;
+            }
+        }
+
+        if ($pendingVersions === []) {
+            $this->logger->info("DatabaseWrapper::upgradeSchema SKIPPED (already at latest version " . $currentVersion . ")");
+            return ($currentVersion);
+        }
+
+        if ($backup) {
+            if ($this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter) {
+                $backupFile = $this->interfaceAdapter->backup("");
+                $this->logger->info("DatabaseWrapper::upgradeSchema backup created", ["path" => $backupFile]);
+            } else {
+                $this->logger->info("DatabaseWrapper::upgradeSchema backup skipped (not supported by adapter)");
+            }
+        }
+
+        // allow transactions only for sqlite/postgresql adapters
+        // FROM php documentation:
+        // Some databases, including MySQL, automatically issue an implicit COMMIT when a database definition language (DDL) statement such as DROP TABLE or CREATE TABLE is issued within a transaction.
+        // The implicit COMMIT will prevent you from rolling back any other changes within the transaction boundary.
+        $useTransaction = false;
+        if ($this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter || $this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOPostgreSQLAdapter) {
+            $useTransaction = true;
+        } elseif (!$this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOMariaDBAdapter) {
+            throw new \aportela\DatabaseWrapper\Exception\DBException("DB::upgradeSchema FAILED", \aportela\DatabaseWrapper\Exception\DBExceptionCode::INVALID_ADAPTER->value);
+        }
+
+        $transactionStarted = $useTransaction ? $this->beginTransaction() : true;
+        if (!$transactionStarted) {
+            $this->logger->emergency("DatabaseWrapper::upgradeSchema FAILED (ERROR OPENING TRANSACTION)");
+            return (-1);
+        }
+
+        $success = false;
+        try {
+            foreach ($pendingVersions as $version => $queries) {
+                foreach ($queries as $query) {
+                    if ($this->exec($query) === false) {
+                        throw new \aportela\DatabaseWrapper\Exception\DBException("DB::upgradeSchema FAILED (query execution returned false)", \aportela\DatabaseWrapper\Exception\DBExceptionCode::EXEC->value);
+                    }
+                }
+
+                $stored = $this->execute(
+                    $this->interfaceAdapter->getSchema()->getSetVersionQuery(),
+                    [
+                        new \aportela\DatabaseWrapper\Param\IntegerParam(":release_number", $version),
+                    ]
+                );
+                if (!$stored) {
+                    throw new \aportela\DatabaseWrapper\Exception\DBException("DB::upgradeSchema FAILED (unable to store schema version " . $version . ")", \aportela\DatabaseWrapper\Exception\DBExceptionCode::EXECUTE->value);
+                }
+
+                $currentVersion = $version;
+                $this->logger->info("DatabaseWrapper::upgradeSchema version upgraded to " . $currentVersion);
+            }
+
+            $success = true;
+        } catch (\aportela\DatabaseWrapper\Exception\DBException $e) {
+            $previousException = $e->getPrevious();
+            $this->logger->error("DatabaseWrapper::upgradeSchema FAILED", ["ERROR" => $previousException instanceof \Throwable ? $previousException->getMessage() : $e->getMessage()]);
+        } finally {
+            if ($success) {
+                if ($useTransaction) {
+                    $this->commit();
+                }
+
+                $this->logger->info("DatabaseWrapper::upgradeSchema SUCCESS");
+            } else {
+                if ($useTransaction) {
+                    $this->rollback();
+                }
+
+                $this->logger->emergency("DatabaseWrapper::upgradeSchema FAILED");
+            }
+        }
+
+        return ($success ? $currentVersion : -1);
     }
 
     public function backup(string $path = ""): string

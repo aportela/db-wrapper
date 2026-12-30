@@ -118,6 +118,60 @@ final class SQLiteTest extends \PHPUnit\Framework\TestCase
         }
     }
 
+    public function testUpgradeSchemaRollsBackOnFailure(): void
+    {
+        $upgradeSchemaPath = tempnam(sys_get_temp_dir(), 'sql');
+        $upgradeSchema = '
+            <?php
+                return array(
+                    1 => array(" CREATE TABLE T1 (id INTEGER PRIMARY KEY); "),
+                    2 => array(" CREATE TABLE T1 (id INTEGER PRIMARY KEY); ")
+                );
+        ';
+        file_put_contents($upgradeSchemaPath, trim($upgradeSchema));
+        try {
+            $db = new \aportela\DatabaseWrapper\DB(
+                new \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter(":memory:", [], 0, $upgradeSchemaPath),
+                new \Psr\Log\NullLogger()
+            );
+            $this->assertTrue($db->installSchema());
+            $this->assertSame(-1, $db->upgradeSchema(false));
+            $this->assertSame(0, $db->getCurrentSchemaVersion());
+            $rows = $db->query(" SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type='table' AND name='T1'; ");
+            $this->assertEquals(0, $rows[0]->table_count ?? null);
+        } finally {
+            unlink($upgradeSchemaPath);
+        }
+    }
+
+    public function testUpgradeSchemaAppliesVersionsInOrderAndSkipsWhenUpToDate(): void
+    {
+        $upgradeSchemaPath = tempnam(sys_get_temp_dir(), 'sql');
+        $upgradeSchema = '
+            <?php
+                return array(
+                    2 => array(" INSERT INTO T1 (id) VALUES (1); "),
+                    1 => array(" CREATE TABLE T1 (id INTEGER PRIMARY KEY); ")
+                );
+        ';
+        file_put_contents($upgradeSchemaPath, trim($upgradeSchema));
+        try {
+            $db = new \aportela\DatabaseWrapper\DB(
+                new \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter(":memory:", [], 0, $upgradeSchemaPath),
+                new \Psr\Log\NullLogger()
+            );
+            $this->assertTrue($db->installSchema());
+            $this->assertSame(2, $db->upgradeSchema(false));
+            $this->assertSame(2, $db->getCurrentSchemaVersion());
+            $rows = $db->query(" SELECT id FROM T1; ");
+            $this->assertCount(1, $rows);
+            // no pending versions: must return current version without attempting a SQLite backup (would fail on :memory:)
+            $this->assertSame(2, $db->upgradeSchema(true));
+        } finally {
+            unlink($upgradeSchemaPath);
+        }
+    }
+
     public function testExecWithAffectedRows(): void
     {
         $this->assertEquals(1, self::$db->exec(" UPDATE TABLEV2 SET id = 0 WHERE id = -1 "));
