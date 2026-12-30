@@ -73,23 +73,44 @@ final readonly class DB
     }
 
     /**
-     * @param array<\aportela\DatabaseWrapper\Param\InterfaceParam> $params
+     * @param array<mixed> $params
      */
     private function parseQuery(string $query, array $params = []): string
     {
-        foreach ($params as $param) {
-            if ($param::class == "aportela\DatabaseWrapper\Param\StringParam") {
-                $query = str_replace($param->getName(), "'" . ($param->getValue() ?? "") . "'", $query);
-            } else {
-                $query = str_replace($param->getName(), strval($param->getValue() ?? ""), $query);
+        if ($params !== []) {
+            $replacements = [];
+            foreach ($params as $param) {
+                if (!$param instanceof \aportela\DatabaseWrapper\Param\InterfaceParam) {
+                    throw new \InvalidArgumentException("Invalid query parameter");
+                }
+
+                $value = $param->getValue();
+                if ($value === null) {
+                    $replacement = "NULL";
+                } elseif ($param instanceof \aportela\DatabaseWrapper\Param\StringParam) {
+                    $replacement = "'" . str_replace("'", "''", (string) $value) . "'";
+                } elseif (is_bool($value)) {
+                    $replacement = $value ? "TRUE" : "FALSE";
+                } else {
+                    $replacement = strval($value);
+                }
+
+                $replacements[$param->getName()] = $replacement;
             }
+
+            // Replace longest placeholder names first so ":id" does not match the prefix of ":identifier"
+            uksort($replacements, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
+            $pattern = '/(?<![A-Za-z0-9_])(?:' . implode('|', array_map(static fn(string $name): string => preg_quote($name, '/'), array_keys($replacements))) . ')(?![A-Za-z0-9_])/';
+            // Single pass with literal callback so placeholder-like text inside values is not replaced again
+            $query = preg_replace_callback(
+                $pattern,
+                static fn(array $matches): string => $replacements[$matches[0]],
+                $query
+            ) ?? $query;
         }
 
-        $expression = '/[\r\n\t]/';
-        $query = preg_replace($expression, " ", $query);
-        $expression = '/\s+/';
-        $query = preg_replace($expression, " ", strval($query));
-        return (strval($query));
+        $query = preg_replace('/\s+/', ' ', $query) ?? $query;
+        return (trim($query));
     }
 
     public function exec(string $query): int|false

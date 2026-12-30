@@ -266,6 +266,40 @@ final class SQLiteTest extends \PHPUnit\Framework\TestCase
         $db->execute(" INSERT INTO non_existent_table (id) VALUES (:id) ", [new \aportela\DatabaseWrapper\Param\IntegerParam(":id", 1)]);
     }
 
+    public function testParseQueryForLogging(): void
+    {
+        $logger = new class extends \Psr\Log\AbstractLogger {
+            /** @var array<int, array{level: mixed, message: string, context: array<mixed>}> */
+            public array $records = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->records[] = ["level" => $level, "message" => (string) $message, "context" => $context];
+            }
+        };
+        $db = new \aportela\DatabaseWrapper\DB(
+            new \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter(":memory:"),
+            $logger
+        );
+        $db->query(
+            " SELECT :id AS a, :id2 AS b, :text AS c, :nullable AS d ",
+            [
+                new \aportela\DatabaseWrapper\Param\IntegerParam(":id", 1),
+                new \aportela\DatabaseWrapper\Param\IntegerParam(":id2", 2),
+                new \aportela\DatabaseWrapper\Param\StringParam(":text", "O'Brien :id2"),
+                new \aportela\DatabaseWrapper\Param\NullParam(":nullable"),
+            ]
+        );
+        $sql = null;
+        foreach ($logger->records as $record) {
+            if ($record["message"] === "DatabaseWrapper::query") {
+                $sql = $record["context"]["SQL"] ?? null;
+            }
+        }
+
+        $this->assertSame("SELECT 1 AS a, 2 AS b, 'O''Brien :id2' AS c, NULL AS d", $sql);
+    }
+
     public function testGetAdapterType(): void
     {
         $this->assertEquals(self::$db->getAdapterType(), \aportela\DatabaseWrapper\Adapter\AdapterType::PDO_SQLite);
