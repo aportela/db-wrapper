@@ -42,14 +42,11 @@ abstract class PDOBaseSchema implements InterfaceSchema
                      * @var array<int, array<string>> $queries
                      */
                     return $queries;
-                } else {
-                    throw new \Exception("Invalid schema file (not array) at " . $this->upgradeSchemaPath);
                 }
-            } else {
-                throw new \Exception("Upgrade database schema file not found at " . $this->upgradeSchemaPath);
+                throw new \Exception("Invalid schema file (not array) at " . $this->upgradeSchemaPath);
             }
-        } else {
-            return ([]);
+            throw new \Exception("Upgrade database schema file not found at " . $this->upgradeSchemaPath);
         }
+        return ([]);
     }
 }

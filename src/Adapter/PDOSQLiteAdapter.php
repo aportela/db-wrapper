@@ -71,8 +71,7 @@ final class PDOSQLiteAdapter extends PDOBaseAdapter
 
             $this->execute(" VACUUM main INTO :path", [new \aportela\DatabaseWrapper\Param\StringParam(":path", $backupFilePath)]);
             return ($backupFilePath);
-        } else {
-            throw new \aportela\DatabaseWrapper\Exception\DBException("PDOSQLiteAdapter::backup FAILED", \aportela\DatabaseWrapper\Exception\DBExceptionCode::DATABASE_NOT_FOUND->value);
         }
+        throw new \aportela\DatabaseWrapper\Exception\DBException("PDOSQLiteAdapter::backup FAILED", \aportela\DatabaseWrapper\Exception\DBExceptionCode::DATABASE_NOT_FOUND->value);
     }
 }

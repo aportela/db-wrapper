@@ -98,9 +98,8 @@ abstract class PDOBaseAdapter implements InterfaceAdapter
             }
 
             return ($affectedRows);
-        } else {
-            return (false);
         }
+        return (false);
     }
 
     /**

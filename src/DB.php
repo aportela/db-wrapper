@@ -253,9 +253,8 @@ final readonly class DB
         $results = $this->query($this->interfaceAdapter->getSchema()->getLastVersionQuery());
         if (count($results) === 1 && isset($results[0]->release_number) && is_numeric($results[0]->release_number)) {
             return (intval($results[0]->release_number));
-        } else {
-            return (-1);
         }
+        return (-1);
     }
 
     public function getUpgradeSchemaVersion(): int
@@ -378,9 +377,8 @@ final readonly class DB
     {
         if ($this->interfaceAdapter instanceof \aportela\DatabaseWrapper\Adapter\PDOSQLiteAdapter) {
             return ($this->interfaceAdapter->backup($path));
-        } else {
-            throw new \aportela\DatabaseWrapper\Exception\DBException("DB::backup FAILED", \aportela\DatabaseWrapper\Exception\DBExceptionCode::INVALID_ADAPTER->value);
         }
+        throw new \aportela\DatabaseWrapper\Exception\DBException("DB::backup FAILED", \aportela\DatabaseWrapper\Exception\DBExceptionCode::INVALID_ADAPTER->value);
     }
 
     public function getAdapterType(): \aportela\DatabaseWrapper\Adapter\AdapterType

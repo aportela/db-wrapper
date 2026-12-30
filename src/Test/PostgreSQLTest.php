@@ -112,14 +112,6 @@ final class PostgreSQLTest extends \PHPUnit\Framework\TestCase
         }
     }
 
-    /**
-     * Clean up the test case, called for every defined test
-     */
-    public static function tearDownAfterClass(): void
-    {
-        parent::tearDownAfterClass();
-    }
-
     public function testInstall(): void
     {
         // check if the database is already installed (install scheme with version table already exists)

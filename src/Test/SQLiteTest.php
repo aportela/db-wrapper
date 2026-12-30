@@ -62,15 +62,6 @@ final class SQLiteTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * Initialize the test case
-     * Called for every defined test
-     */
-    protected function setUp(): void
-    {
-        parent::setUp();
-    }
-
-    /**
      * Clean up the test case, called for every defined test
      */
     public static function tearDownAfterClass(): void
@@ -280,7 +271,7 @@ final class SQLiteTest extends \PHPUnit\Framework\TestCase
             throw new \RuntimeException("callback failure");
         };
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage("callback failure");
+        $this->expectExceptionMessageIsOrContains("callback failure");
         $db->query(" SELECT 1 AS id ", [], $callback);
     }
 
